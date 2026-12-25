@@ -436,7 +436,12 @@ function setShareHost(host){
   shareHost=host==='Rbyw'?'Rbyw':'10.10.10.20';
   localStorage.setItem('sku_share_host',shareHost);
   document.querySelectorAll('.share-btn').forEach(function(btn){btn.classList.toggle('active',btn.getAttribute('data-host')===shareHost);});
-  if(INDEX&&el.q.value.trim())doSearch();
+  el.results.querySelectorAll('.item[data-path]').forEach(function(card){
+    const path=resolveSharePath(card.dataset.path);
+    card.dataset.path=path;
+    const label=card.querySelector('.path');
+    if(label)label.textContent=path;
+  });
 }
 
 function applyLang(){
