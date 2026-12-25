@@ -612,18 +612,14 @@ document.getElementById('batchSkuSearch').addEventListener('click',()=>{
   batchSkuStatus.textContent=zh?`找到 ${found} / ${input.length} 个 SKU · 站点：${siteFilter==='all'?'全部':siteFilter}`:`${found} / ${input.length} SKUs found · ${siteFilter}`;
   const exportRows=[['SKU',zh?'命中数':'Matches',zh?'路径':'Path']];
   const sections=[];
-  let remaining=2000;
   for(const {sku,matches} of results){
-    const shown=matches.slice(0,remaining);
-    remaining-=shown.length;
     const summary=matches.length
       ? (zh?`${matches.length} 处`:`${matches.length} matches`)
       : (zh?'未找到':'Not found');
-    const omitted=matches.length-shown.length;
     const heading=esc(sku+' · '+summary);
     if(matches.length){
-      sections.push('<details class="batch-result-group"><summary>'+heading+'</summary><div class="results">'+renderSkuCards(shown)+'</div>'
-        +(omitted?'<p>'+esc(zh?`另有 ${omitted} 处，可在复制结果中查看`:`${omitted} more in copied results`)+'</p>':'')+'</details>');
+      sections.push('<details class="batch-result-group"><summary>'+heading+
+        '</summary><div class="results"></div><div class="actions"><button type="button" hidden></button></div></details>');
     }else{
       sections.push('<div class="batch-result-group batch-result-heading">'+heading+'</div>');
     }
@@ -635,6 +631,23 @@ document.getElementById('batchSkuSearch').addEventListener('click',()=>{
   el.results.innerHTML='<div class="actions"><button type="button" id="copyDisplayedBatch">'+
     (zh?'复制结果到 Excel':'Copy results for Excel')+'</button></div>'+sections.join('');
   document.getElementById('copyDisplayedBatch').addEventListener('click',()=>batchSkuCopy.click());
+  const groups=el.results.querySelectorAll('details.batch-result-group');
+  results.filter(row=>row.matches.length).forEach(({matches},index)=>{
+    const group=groups[index];
+    const cards=group.querySelector('.results');
+    const more=group.querySelector('button');
+    let displayed=0;
+    const showNext=()=>{
+      const next=matches.slice(displayed,displayed+60);
+      cards.insertAdjacentHTML('beforeend',renderSkuCards(next));
+      displayed+=next.length;
+      more.hidden=displayed>=matches.length;
+      more.textContent=zh?`加载更多（已显示 ${displayed} / ${matches.length}）`:
+        `Load more (showing ${displayed} / ${matches.length})`;
+    };
+    group.addEventListener('toggle',()=>{if(group.open&&!displayed)showNext();});
+    more.addEventListener('click',showNext);
+  });
   batchSkuPanel.hidden=true;
   batchSkuOpen.setAttribute('aria-expanded','false');
   batchSkuOpen.focus({preventScroll:true});
