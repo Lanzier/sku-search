@@ -132,6 +132,8 @@ button.search-btn:active{transform:scale(.95)}
 .item:hover{transform:translateY(-3px);box-shadow:var(--glass-hi),0 20px 48px rgba(0,0,0,.14)}
 .item .name{font-weight:600;font-size:14.5px;word-break:break-all;display:flex;align-items:center;gap:8px;color:var(--text)}
 .item .path{font-size:12px;color:var(--text-sub);word-break:break-all;margin-top:6px;font-family:Consolas,Menlo,monospace;line-height:1.5;border-left:2px solid var(--glass-brd2);padding-left:10px}
+#results .item{content-visibility:auto;contain-intrinsic-size:auto 210px;-webkit-backdrop-filter:none;backdrop-filter:none;transition:transform .2s ease}
+#results .item .tag{-webkit-backdrop-filter:none;backdrop-filter:none}
 .tag{font-size:10.5px;padding:2px 10px;border-radius:999px;font-weight:600;flex-shrink:0;background:var(--glass-soft);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid var(--glass-border);color:var(--text)}
 .tag.dir{background:var(--btn-primary-bg);color:var(--btn-primary-text);border-color:transparent}
 
@@ -444,14 +446,14 @@ function setShareHost(host){
   });
 }
 
-function applyLang(){
+function applyLang(refreshSearch=true){
   lang=document.documentElement.getAttribute('data-lang')||'zh';
   document.documentElement.setAttribute('lang',lang);
   document.querySelectorAll('[data-zh]').forEach(e=>{const k=lang==='zh'?'data-zh':'data-en';const v=e.getAttribute(k);if(v!=null&&v!=='')e.textContent=v;});
   document.getElementById('langLabel').textContent=lang==='zh'?'EN':'中文';
   el.q.setAttribute('placeholder',lang==='zh'?'输入 SKU / 编号 / 别名，如 3012 或 RHL1000':'Enter SKU / code / alias, e.g. 3012 or RHL1000');
   if(INDEX){const t=(INDEX.dirs?INDEX.dirs.length:0)+(INDEX.files?INDEX.files.length:0),suffix=INDEX_LOADING&&INDEX_TOTAL?' / '+INDEX_TOTAL:'';el.count.textContent=lang==='zh'?((INDEX_LOADING?'正在加载 ':'已收录 ')+t+suffix+' 条SKU/文件夹'):((INDEX_LOADING?'Loading ':'Indexed ')+t+suffix+' SKU items');if(INDEX.builtAt)el.built.textContent=(lang==='zh'?'索引更新于 ':'Updated ')+_builtDate(INDEX.builtAt);}
-  if(INDEX && el.q && el.q.value && el.q.value.trim()){ try{ doSearch(); }catch(e){} }
+  if(refreshSearch && INDEX && el.q && el.q.value && el.q.value.trim()){ try{ doSearch(); }catch(e){} }
 }
 function applyTheme(){
   const t=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';
@@ -492,7 +494,7 @@ async function loadIndex(){
       var batch=chunks.slice(offset,offset+8);
       var results=await Promise.all(batch.map(function(chunk){return fetchIndexJson('./'+chunk.file,3,indexVersion).catch(function(){failed++;return[]})}));
       results.forEach(function(items){items.forEach(function(item){(item.type==='file'?INDEX.files:INDEX.dirs).push(item)})});
-      applyLang();if(el.q.value.trim())doSearch();
+      applyLang(false);
     }
     INDEX_LOADING=false;applyLang();el.q.focus();
     if(failed)el.meta.textContent=lang==='zh'?('部分索引加载失败，已加载 '+INDEX.dirs.length+' 条，可正常搜索'):(INDEX.dirs.length+' items loaded; some chunks failed');
