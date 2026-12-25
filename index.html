@@ -326,6 +326,16 @@ html[data-theme="dark"] .fb-open-btn{background:rgba(255,255,255,.12);color:#fff
 
   <div class="stats"><span id="count"></span><span id="built"></span></div>
   <div class="meta" id="meta"></div>
+  <details id="batchSkuPanel" class="item" style="margin-top:12px">
+    <summary data-zh="批量查 SKU" data-en="Batch SKU lookup">批量查 SKU</summary>
+    <textarea id="batchSkuInput" rows="5" style="box-sizing:border-box;width:100%;margin-top:10px;font:inherit" aria-label="SKU list" placeholder="从 Excel 粘贴一列 SKU，每行一个"></textarea>
+    <div class="actions">
+      <button type="button" id="batchSkuSearch" class="primary" data-zh="批量查询" data-en="Search batch">批量查询</button>
+      <button type="button" id="batchSkuCopy" disabled data-zh="复制结果到 Excel" data-en="Copy results for Excel">复制结果到 Excel</button>
+    </div>
+    <p id="batchSkuStatus" role="status"></p>
+    <div class="results" id="batchSkuResults"></div>
+  </details>
   <div class="results" id="results"></div>
 
   <div class="tip">
@@ -519,6 +529,80 @@ function doSearch(trackSearch){
   const dl=lang==='zh'?'目录':'Dir',fl=lang==='zh'?'文件':'File',cl=lang==='zh'?'复制':'Copy',ol=lang==='zh'?'打开':'Open';
   el.results.innerHTML=data.map(it=>{const isDir=it.type==='dir',p=resolveSharePath(it.path),modified=it.modifiedAt?new Date(it.modifiedAt).toLocaleString(lang==='zh'?'zh-CN':'en-US',{hour12:false}):'';return '<div class="item" data-path="'+escAttr(p)+'"><div class="name"><span class="tag '+(isDir?'dir':'file')+'">'+(isDir?dl:fl)+'</span>'+esc(it.name)+'</div><div class="path">'+esc(p)+'</div>'+(modified?'<div class="modified-time">'+(lang==='zh'?'最后修改：':'Modified: ')+esc(modified)+'</div>':'')+'<div class="actions"><button class="primary act-copy"><span class="btntext">'+cl+'</span></button><button class="act-open"><span class="btntext">'+ol+'</span></button></div></div>';}).join('');
 }
+const batchSkuInput=document.getElementById('batchSkuInput');
+const batchSkuStatus=document.getElementById('batchSkuStatus');
+const batchSkuResults=document.getElementById('batchSkuResults');
+const batchSkuCopy=document.getElementById('batchSkuCopy');
+let batchSkuExport='';
+function findBatchSkus(input, items){
+  return input.map(sku=>{
+    const escaped=sku.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&');
+    const pattern=new RegExp('(?:^|[^a-z0-9])'+escaped+'(?=$|[^a-z0-9])','i');
+    const matches=items.filter(item=>pattern.test(item.name||''));
+    return {sku,matches};
+  });
+}
+document.getElementById('batchSkuSearch').addEventListener('click',()=>{
+  const input=batchSkuInput.value.split(/[\s,，;；]+/).map(value=>value.trim()).filter(Boolean);
+  const zh=lang==='zh';
+  batchSkuResults.replaceChildren();
+  batchSkuCopy.disabled=true;
+  batchSkuExport='';
+  if(!input.length){batchSkuStatus.textContent=zh?'请粘贴 SKU':'Paste a list of SKUs.';return;}
+  if(input.length>200){batchSkuStatus.textContent=zh?'每次最多查询 200 个 SKU':'Enter at most 200 SKUs per batch.';return;}
+  const all=[...INDEX.dirs,...INDEX.files];
+  if(INDEX_LOADING||!INDEX_TOTAL||all.length!==INDEX_TOTAL){
+    batchSkuStatus.textContent=zh?'索引尚未完整加载，请稍后重试或刷新页面':'The index is incomplete. Wait or refresh and retry.';
+    return;
+  }
+  const items=all.filter(item=>siteFilter==='all'||item.site===siteFilter);
+  const results=findBatchSkus(input,items);
+  const found=results.filter(row=>row.matches.length).length;
+  batchSkuStatus.textContent=zh?`找到 ${found} / ${input.length} 个 SKU · 站点：${siteFilter==='all'?'全部':siteFilter}`:`${found} / ${input.length} SKUs found · ${siteFilter}`;
+  const exportRows=[['SKU',zh?'命中数':'Matches',zh?'路径':'Path']];
+  for(const {sku,matches} of results){
+    const row=document.createElement('details');
+    row.className='item';
+    const title=document.createElement('summary');
+    title.textContent=sku+' · '+(matches.length?(zh?`${matches.length} 处`:`${matches.length} matches`):(zh?'未找到':'Not found'));
+    row.append(title);
+    if(!matches.length)exportRows.push([sku,0,'']);
+    for(const item of matches){
+      const path=resolveSharePath(item.path);
+      exportRows.push([sku,matches.length,path]);
+      const entry=document.createElement('div');
+      entry.className='path';
+      entry.textContent=path;
+      const actions=document.createElement('div');
+      actions.className='actions';
+      for(const [className,label,action] of [['primary act-copy',zh?'复制':'Copy',copyPath],['act-open',zh?'打开':'Open',openPath]]){
+        const button=document.createElement('button');
+        button.type='button';
+        button.className=className;
+        const caption=document.createElement('span');
+        caption.className='btntext';
+        caption.textContent=label;
+        button.append(caption);
+        button.addEventListener('click',()=>action(button,path));
+        actions.append(button);
+      }
+      entry.append(actions);
+      row.append(entry);
+    }
+    batchSkuResults.append(row);
+  }
+  batchSkuExport=exportRows.map(row=>row.map(value=>{
+    const cell=String(value).replace(/[\r\n\t]/g,' ');
+    return /^[=+\-@]/.test(cell)?"'"+cell:cell;
+  }).join('\t')).join('\r\n');
+  batchSkuCopy.disabled=false;
+});
+batchSkuCopy.addEventListener('click',()=>{
+  if(!batchSkuExport)return;
+  const copied=()=>showToast(lang==='zh'?'已复制批量结果':'Batch results copied','success');
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(batchSkuExport).then(copied).catch(()=>fallbackCopy(batchSkuExport,copied));
+  else fallbackCopy(batchSkuExport,copied);
+});
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
