@@ -527,17 +527,26 @@ function doSearch(trackSearch){
   if(!INDEX.dirs.length&&!INDEX.files.length){el.meta.textContent=lang==='zh'?(INDEX_LOADING?'索引正在加载，请稍候':'索引加载失败，请刷新重试'):(INDEX_LOADING?'Index loading…':'Index failed. Please refresh.');return;}
   if(!q){el.results.innerHTML='';el.meta.textContent='';return;}
   if(trackSearch===true)trackValidSearch();
-  const needle=q.toUpperCase(),all=[];
-  (INDEX.dirs||[]).forEach(function(d){ if(siteFilter==='all'||d.site===siteFilter) all.push({name:d.name,path:d.path,type:'dir',site:d.site,modifiedAt:d.modifiedAt||null}); });
-  (INDEX.files||[]).forEach(function(f){ if(siteFilter==='all'||f.site===siteFilter) all.push({name:f.name,path:f.path,type:'file',site:f.site,modifiedAt:f.modifiedAt||null}); });
-  const exact=[],prefix=[],contain=[];
-  for(const e of all){const n=(e.name||'').toUpperCase();if(n===needle)exact.push(e);else if(n.startsWith(needle))prefix.push(e);else if(n.includes(needle))contain.push(e);}
-  let data;
-  if(sortMode==='relevance')data=[...exact.slice(0,30),...prefix.slice(0,60),...contain.slice(0,60)];
-  else {const direction=sortMode==='newest'?-1:1;data=[...exact,...prefix,...contain].sort(function(a,b){const at=a.modifiedAt?Date.parse(a.modifiedAt):NaN,bt=b.modifiedAt?Date.parse(b.modifiedAt):NaN;if(!Number.isFinite(at)&&!Number.isFinite(bt))return 0;if(!Number.isFinite(at))return 1;if(!Number.isFinite(bt))return -1;return (at-bt)*direction;}).slice(0,150);}
+  const data=matchSku(q,searchableSkuItems());
   el.meta.textContent=(lang==='zh'?'找到 ':'Found ')+data.length+(lang==='zh'?' 条':' results');
   if(!data.length){el.results.innerHTML='<div class="empty">'+(lang==='zh'?'未找到，试试更短的关键词或别的别名':'No results. Try shorter keyword.')+'</div>';return;}
   el.results.innerHTML=renderSkuCards(data);
+}
+function searchableSkuItems(){
+  const all=[];
+  (INDEX.dirs||[]).forEach(function(d){ if(siteFilter==='all'||d.site===siteFilter) all.push({name:d.name,path:d.path,type:'dir',site:d.site,modifiedAt:d.modifiedAt||null}); });
+  (INDEX.files||[]).forEach(function(f){ if(siteFilter==='all'||f.site===siteFilter) all.push({name:f.name,path:f.path,type:'file',site:f.site,modifiedAt:f.modifiedAt||null}); });
+  return all;
+}
+function matchSku(query,all,includeAll=false){
+  const needle=query.toUpperCase();
+  const exact=[],prefix=[],contain=[];
+  for(const e of all){const n=(e.name||'').toUpperCase();if(n===needle)exact.push(e);else if(n.startsWith(needle))prefix.push(e);else if(n.includes(needle))contain.push(e);}
+  let data;
+  if(sortMode==='relevance')return includeAll?[...exact,...prefix,...contain]:[...exact.slice(0,30),...prefix.slice(0,60),...contain.slice(0,60)];
+  const direction=sortMode==='newest'?-1:1;
+  data=[...exact,...prefix,...contain].sort(function(a,b){const at=a.modifiedAt?Date.parse(a.modifiedAt):NaN,bt=b.modifiedAt?Date.parse(b.modifiedAt):NaN;if(!Number.isFinite(at)&&!Number.isFinite(bt))return 0;if(!Number.isFinite(at))return 1;if(!Number.isFinite(bt))return -1;return (at-bt)*direction;});
+  return includeAll?data:data.slice(0,150);
 }
 function renderSkuCards(data){
   const dl=lang==='zh'?'目录':'Dir',fl=lang==='zh'?'文件':'File',cl=lang==='zh'?'复制':'Copy',ol=lang==='zh'?'打开':'Open';
@@ -580,12 +589,7 @@ const batchSkuStatus=document.getElementById('batchSkuStatus');
 const batchSkuCopy=document.getElementById('batchSkuCopy');
 let batchSkuExport='';
 function findBatchSkus(input, items){
-  return input.map(sku=>{
-    const escaped=sku.replace(/[.*+?^$${}()|[\]\\]/g,'\\$&');
-    const pattern=new RegExp('(?:^|[^a-z0-9])'+escaped+'(?=$|[^a-z0-9])','i');
-    const matches=items.filter(item=>pattern.test(item.name||''));
-    return {sku,matches};
-  });
+  return input.map(sku=>({sku,matches:matchSku(sku,items,true)}));
 }
 document.getElementById('batchSkuSearch').addEventListener('click',()=>{
   const input=batchSkuInput.value.split(/[\s,，;；]+/).map(value=>value.trim()).filter(Boolean);
@@ -599,7 +603,7 @@ document.getElementById('batchSkuSearch').addEventListener('click',()=>{
     batchSkuStatus.textContent=zh?'索引尚未完整加载，请稍后重试或刷新页面':'The index is incomplete. Wait or refresh and retry.';
     return;
   }
-  const items=all.filter(item=>siteFilter==='all'||item.site===siteFilter);
+  const items=searchableSkuItems();
   const results=findBatchSkus(input,items);
   const found=results.filter(row=>row.matches.length).length;
   batchSkuStatus.textContent=zh?`找到 ${found} / ${input.length} 个 SKU · 站点：${siteFilter==='all'?'全部':siteFilter}`:`${found} / ${input.length} SKUs found · ${siteFilter}`;
@@ -613,7 +617,7 @@ document.getElementById('batchSkuSearch').addEventListener('click',()=>{
       ? (zh?`${matches.length} 处`:`${matches.length} matches`)
       : (zh?'未找到':'Not found');
     const omitted=matches.length-shown.length;
-    sections.push('<section><h3>'+esc(sku+' · '+summary)+'</h3>'+renderSkuCards(shown)
+    sections.push('<section style="grid-column:1/-1"><h3>'+esc(sku+' · '+summary)+'</h3><div class="results">'+renderSkuCards(shown)+'</div>'
       +(omitted?'<p>'+esc(zh?`另有 ${omitted} 处，可在复制结果中查看`:`${omitted} more in copied results`)+'</p>':'')+'</section>');
     if(!matches.length)exportRows.push([sku,0,'']);
     for(const item of matches)exportRows.push([sku,matches.length,resolveSharePath(item.path)]);
