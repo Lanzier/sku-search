@@ -346,7 +346,6 @@ html[data-theme="dark"] .fb-open-btn{background:rgba(255,255,255,.12);color:#fff
       <button type="button" id="batchSkuCopy" disabled data-zh="复制结果到 Excel" data-en="Copy results for Excel">复制结果到 Excel</button>
     </div>
     <p id="batchSkuStatus" role="status"></p>
-    <div class="results" id="batchSkuResults"></div>
   </aside>
   <div class="results" id="results"></div>
 
@@ -538,8 +537,11 @@ function doSearch(trackSearch){
   else {const direction=sortMode==='newest'?-1:1;data=[...exact,...prefix,...contain].sort(function(a,b){const at=a.modifiedAt?Date.parse(a.modifiedAt):NaN,bt=b.modifiedAt?Date.parse(b.modifiedAt):NaN;if(!Number.isFinite(at)&&!Number.isFinite(bt))return 0;if(!Number.isFinite(at))return 1;if(!Number.isFinite(bt))return -1;return (at-bt)*direction;}).slice(0,150);}
   el.meta.textContent=(lang==='zh'?'找到 ':'Found ')+data.length+(lang==='zh'?' 条':' results');
   if(!data.length){el.results.innerHTML='<div class="empty">'+(lang==='zh'?'未找到，试试更短的关键词或别的别名':'No results. Try shorter keyword.')+'</div>';return;}
+  el.results.innerHTML=renderSkuCards(data);
+}
+function renderSkuCards(data){
   const dl=lang==='zh'?'目录':'Dir',fl=lang==='zh'?'文件':'File',cl=lang==='zh'?'复制':'Copy',ol=lang==='zh'?'打开':'Open';
-  el.results.innerHTML=data.map(it=>{const isDir=it.type==='dir',p=resolveSharePath(it.path),modified=it.modifiedAt?new Date(it.modifiedAt).toLocaleString(lang==='zh'?'zh-CN':'en-US',{hour12:false}):'';return '<div class="item" data-path="'+escAttr(p)+'"><div class="name"><span class="tag '+(isDir?'dir':'file')+'">'+(isDir?dl:fl)+'</span>'+esc(it.name)+'</div><div class="path">'+esc(p)+'</div>'+(modified?'<div class="modified-time">'+(lang==='zh'?'最后修改：':'Modified: ')+esc(modified)+'</div>':'')+'<div class="actions"><button class="primary act-copy"><span class="btntext">'+cl+'</span></button><button class="act-open"><span class="btntext">'+ol+'</span></button></div></div>';}).join('');
+  return data.map(it=>{const isDir=it.type==='dir',p=resolveSharePath(it.path),modified=it.modifiedAt?new Date(it.modifiedAt).toLocaleString(lang==='zh'?'zh-CN':'en-US',{hour12:false}):'';return '<div class="item" data-path="'+escAttr(p)+'"><div class="name"><span class="tag '+(isDir?'dir':'file')+'">'+(isDir?dl:fl)+'</span>'+esc(it.name)+'</div><div class="path">'+esc(p)+'</div>'+(modified?'<div class="modified-time">'+(lang==='zh'?'最后修改：':'Modified: ')+esc(modified)+'</div>':'')+'<div class="actions"><button class="primary act-copy"><span class="btntext">'+cl+'</span></button><button class="act-open"><span class="btntext">'+ol+'</span></button></div></div>';}).join('');
 }
 const batchSkuInput=document.getElementById('batchSkuInput');
 const batchSkuPanel=document.getElementById('batchSkuPanel');
@@ -575,7 +577,6 @@ batchSkuPanel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.
 window.addEventListener('resize',positionBatchSkuPanel);
 window.addEventListener('scroll',positionBatchSkuPanel,{passive:true});
 const batchSkuStatus=document.getElementById('batchSkuStatus');
-const batchSkuResults=document.getElementById('batchSkuResults');
 const batchSkuCopy=document.getElementById('batchSkuCopy');
 let batchSkuExport='';
 function findBatchSkus(input, items){
@@ -589,7 +590,6 @@ function findBatchSkus(input, items){
 document.getElementById('batchSkuSearch').addEventListener('click',()=>{
   const input=batchSkuInput.value.split(/[\s,，;；]+/).map(value=>value.trim()).filter(Boolean);
   const zh=lang==='zh';
-  batchSkuResults.replaceChildren();
   batchSkuCopy.disabled=true;
   batchSkuExport='';
   if(!input.length){batchSkuStatus.textContent=zh?'请粘贴 SKU':'Paste a list of SKUs.';return;}
@@ -604,37 +604,29 @@ document.getElementById('batchSkuSearch').addEventListener('click',()=>{
   const found=results.filter(row=>row.matches.length).length;
   batchSkuStatus.textContent=zh?`找到 ${found} / ${input.length} 个 SKU · 站点：${siteFilter==='all'?'全部':siteFilter}`:`${found} / ${input.length} SKUs found · ${siteFilter}`;
   const exportRows=[['SKU',zh?'命中数':'Matches',zh?'路径':'Path']];
+  const sections=[];
+  let remaining=2000;
   for(const {sku,matches} of results){
-    const row=document.createElement('details');
-    row.className='item';
-    const title=document.createElement('summary');
-    title.textContent=sku+' · '+(matches.length?(zh?`${matches.length} 处`:`${matches.length} matches`):(zh?'未找到':'Not found'));
-    row.append(title);
+    const shown=matches.slice(0,remaining);
+    remaining-=shown.length;
+    const summary=matches.length
+      ? (zh?`${matches.length} 处`:`${matches.length} matches`)
+      : (zh?'未找到':'Not found');
+    const omitted=matches.length-shown.length;
+    sections.push('<section><h3>'+esc(sku+' · '+summary)+'</h3>'+renderSkuCards(shown)
+      +(omitted?'<p>'+esc(zh?`另有 ${omitted} 处，可在复制结果中查看`:`${omitted} more in copied results`)+'</p>':'')+'</section>');
     if(!matches.length)exportRows.push([sku,0,'']);
-    for(const item of matches){
-      const path=resolveSharePath(item.path);
-      exportRows.push([sku,matches.length,path]);
-      const entry=document.createElement('div');
-      entry.className='path';
-      entry.textContent=path;
-      const actions=document.createElement('div');
-      actions.className='actions';
-      for(const [className,label,action] of [['primary act-copy',zh?'复制':'Copy',copyPath],['act-open',zh?'打开':'Open',openPath]]){
-        const button=document.createElement('button');
-        button.type='button';
-        button.className=className;
-        const caption=document.createElement('span');
-        caption.className='btntext';
-        caption.textContent=label;
-        button.append(caption);
-        button.addEventListener('click',()=>action(button,path));
-        actions.append(button);
-      }
-      entry.append(actions);
-      row.append(entry);
-    }
-    batchSkuResults.append(row);
+    for(const item of matches)exportRows.push([sku,matches.length,resolveSharePath(item.path)]);
   }
+  el.q.value='';
+  el.meta.textContent=batchSkuStatus.textContent;
+  el.results.innerHTML='<div class="actions"><button type="button" id="copyDisplayedBatch">'+
+    (zh?'复制结果到 Excel':'Copy results for Excel')+'</button></div>'+sections.join('');
+  document.getElementById('copyDisplayedBatch').addEventListener('click',()=>batchSkuCopy.click());
+  batchSkuPanel.hidden=true;
+  batchSkuOpen.setAttribute('aria-expanded','false');
+  batchSkuOpen.focus({preventScroll:true});
+  el.results.scrollIntoView({block:'start'});
   batchSkuExport=exportRows.map(row=>row.map(value=>{
     const cell=String(value).replace(/[\r\n\t]/g,' ');
     return /^[=+\-@]/.test(cell)?"'"+cell:cell;
