@@ -325,6 +325,7 @@ html[data-theme="dark"] .fb-open-btn{background:rgba(255,255,255,.12);color:#fff
     <div class="share-options" id="shareOptions">
       <button class="share-btn active" data-host="10.10.10.20" onclick="setShareHost('10.10.10.20')">10.10.10.20</button>
       <button class="share-btn" data-host="Rbyw" onclick="setShareHost('Rbyw')">Rbyw</button>
+      <button class="share-btn" data-host="192.168.2.3" onclick="setShareHost('192.168.2.3')">192.168.2.3</button>
     </div>
   </div>
   <div class="sort-switch">
@@ -434,9 +435,9 @@ function setSort(mode){
   document.querySelectorAll('.sort-btn').forEach(function(btn){btn.classList.toggle('active',btn.getAttribute('data-sort')===sortMode);});
   if(el.q.value.trim())doSearch();
 }
-function resolveSharePath(p){return String(p||'').replace(/^\\\\(?:10\.10\.10\.20|Rbyw)(?=\\)/i,'\\\\'+shareHost);}
+function resolveSharePath(p){return String(p||'').replace(/^\\\\(?:10\.10\.10\.20|Rbyw|192\.168\.2\.3)(?=\\)/i,'\\\\'+shareHost);}
 function setShareHost(host){
-  shareHost=host==='Rbyw'?'Rbyw':'10.10.10.20';
+  shareHost=['10.10.10.20','Rbyw','192.168.2.3'].includes(host)?host:'10.10.10.20';
   localStorage.setItem('sku_share_host',shareHost);
   document.querySelectorAll('.share-btn').forEach(function(btn){btn.classList.toggle('active',btn.getAttribute('data-host')===shareHost);});
   el.results.querySelectorAll('.item[data-path]').forEach(function(card){
